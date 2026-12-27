@@ -1,5 +1,5 @@
 
-const CACHE = 'neon-dodge-new-2';
+const CACHE = 'neon-dodge-new-3';
 
 const CORE = [
   './',
