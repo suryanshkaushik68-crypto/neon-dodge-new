@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -50,6 +49,15 @@ h1{font-size:34px;margin:4px 0 8px}
 #game{width:100%;height:100%;display:block;touch-action:none}
 .hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
 .hudbox{background:#080d19c9;border:1px solid #ffffff20;padding:8px 12px;border-radius:12px;font-size:12px}
+.powerhud{
+ position:absolute;top:54px;left:50%;transform:translateX(-50%);
+ display:none;align-items:center;justify-content:center;
+ min-width:55px;padding:9px 13px;border-radius:13px;
+ background:#080d19e8;border:1px solid #b7ff3580;
+ box-shadow:0 0 16px #b7ff3535;
+ font-size:17px;font-weight:900;pointer-events:none;
+}
+.powerhud.show{display:flex}
 .overlay{display:none;position:absolute;inset:0;background:#070a13d9;align-items:center;justify-content:center;text-align:center;padding:22px}
 .overlay.show{display:flex}
 .overlaybox{width:100%;background:#171d2d;border:1px solid #ffffff20;border-radius:22px;padding:24px}
@@ -123,6 +131,9 @@ input[type=color]{width:45px;height:35px;background:none;border:0}
    <div class="hudbox">SCORE: <b id="score">0</b></div>
    <div class="hudbox">BEST: <b id="bestGame">0</b></div>
   </div>
+
+  <!-- This appears only while a power-up is active -->
+  <div class="powerhud" id="powerStatus"></div>
 
   <div class="overlay" id="pauseOverlay">
    <div class="overlaybox">
@@ -210,14 +221,25 @@ let coins=Number(localStorage.getItem('nd_coins')||0);
 let owned=JSON.parse(localStorage.getItem('nd_owned')||'[0]');
 let selectedSkin=Number(localStorage.getItem('nd_skin')||0);
 let player={x:0,y:0,targetX:0};
-let obstacles=[],lastSpawn=0,lastTime=0,frame=0;
+let obstacles=[],collectibles=[];
+let lastSpawn=0,lastCollectible=0,lastTime=0,frame=0;
 let audio=null,musicTimer=null,musicOn=true;
 let activePointer=null;
+
+/* Active power-up data */
+let activePower=null;
+let powerUntil=0;
 
 const canvas=$('game'),ctx=canvas.getContext('2d');
 const preview=$('preview'),pctx=preview.getContext('2d');
 let W=0,H=0;
 const obstacleColors=['#ff4fbd','#a855f7','#55dfff','#b7ff35','#ff9f43'];
+
+const powerInfo={
+ shield:{icon:'🛡️',duration:8000},
+ magnet:{icon:'🧲',duration:8000},
+ slow:{icon:'⏳',duration:7000}
+};
 
 function showScreen(id){
  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
@@ -352,25 +374,94 @@ function previewLoop(t){
  requestAnimationFrame(previewLoop);
 }
 
+/* Power-up HUD: hidden when no power is active */
+function updatePowerHud(time){
+ const hud=$('powerStatus');
+
+ if(!activePower||time>=powerUntil){
+  activePower=null;
+  hud.classList.remove('show');
+  hud.textContent='';
+  return;
+ }
+
+ const seconds=Math.max(0,Math.ceil((powerUntil-time)/1000));
+ hud.textContent=powerInfo[activePower].icon+' '+seconds+'s';
+ hud.classList.add('show');
+}
+
+function activatePower(type,time){
+ activePower=type;
+ powerUntil=time+powerInfo[type].duration;
+ updatePowerHud(time);
+ tone(850,.12,'sine',.045);
+}
+
+/* Random coins and power-ups */
+function spawnCollectible(){
+ const isCoin=Math.random()<.72;
+ const type=isCoin?'coin':['shield','magnet','slow'][Math.floor(Math.random()*3)];
+ const size=type==='coin'?11:15;
+
+ collectibles.push({
+  x:25+Math.random()*(W-50),
+  y:-25,
+  size:size,
+  type:type,
+  phase:Math.random()*Math.PI*2
+ });
+}
+
+function collectItem(item,time){
+ if(item.type==='coin'){
+  coins++;
+  localStorage.setItem('nd_coins',coins);
+  updateHome();
+  tone(950,.07,'sine',.04);
+ }else{
+  activatePower(item.type,time);
+ }
+}
+
 function startGame(){
  showScreen('gameScreen');
  $('pauseOverlay').classList.remove('show');
  $('overOverlay').classList.remove('show');
  resizeCanvas();
- score=0;obstacles=[];lastSpawn=0;lastTime=0;frame=0;
- player.x=W/2;player.targetX=W/2;player.y=H*.80;
+
+ score=0;
+ obstacles=[];
+ collectibles=[];
+ lastSpawn=0;
+ lastCollectible=performance.now()+1000;
+ lastTime=0;
+ frame=0;
+
+ activePower=null;
+ powerUntil=0;
+ updatePowerHud(0);
+
+ player.x=W/2;
+ player.targetX=W/2;
+ player.y=H*.80;
+
  playing=true;paused=false;gameOver=false;
- $('score').textContent='0';$('bestGame').textContent=best;
- tone(650,.08);startMusic();
+ $('score').textContent='0';
+ $('bestGame').textContent=best;
+
+ tone(650,.08);
+ startMusic();
  requestAnimationFrame(loop);
 }
 
 function spawnObstacle(){
  const level=levels[selectedLevel];
  const count=[2,3,3,4,5][selectedLevel];
+
  for(let i=0;i<count;i++){
   let size=18+Math.random()*17;
   let x=size+Math.random()*(W-size*2);
+
   obstacles.push({
    x:x,y:-size-i*48,size:size,
    speed:level.speed*(.85+Math.random()*.3),
@@ -380,71 +471,239 @@ function spawnObstacle(){
   });
  }
 }
+
 function loop(time){
  if(!playing||paused)return;
  if(!lastTime)lastTime=time;
+
  let dt=Math.min(time-lastTime,35);
  lastTime=time;
- updateGame(dt,time);drawGame(time);
- requestAnimationFrame(loop);
+
+ updateGame(dt,time);
+ drawGame(time);
+
+ if(playing&&!paused)requestAnimationFrame(loop);
 }
+
 function updateGame(dt,time){
  frame++;
  const level=levels[selectedLevel];
+
  player.y=H*.80;
  player.x+=(player.targetX-player.x)*Math.min(1,dt*.018);
  player.x=Math.max(18,Math.min(W-18,player.x));
+
  score+=dt*.012;
  $('score').textContent=Math.floor(score);
 
+ /* Spawn obstacles */
  if(time-lastSpawn>level.rate){
-  spawnObstacle();lastSpawn=time;
+  spawnObstacle();
+  lastSpawn=time;
  }
- for(let o of obstacles){
-  o.y+=o.speed*dt*.06;
+
+ /* Spawn random collectibles */
+ if(time>=lastCollectible){
+  spawnCollectible();
+  lastCollectible=time+1800+Math.random()*1500;
+ }
+
+ /* Slow motion power-up */
+ const slowFactor=activePower==='slow'&&time<powerUntil?.55:1;
+
+ /* Update obstacles and check collisions */
+ for(let i=obstacles.length-1;i>=0;i--){
+  let o=obstacles[i];
+
+  o.y+=o.speed*dt*.06*slowFactor;
   o.x+=o.dx*dt*.06+Math.sin(frame*.002+o.phase)*level.move*dt*.006;
+
   if(o.x<o.size||o.x>W-o.size)o.dx*=-1;
+
   let dx=o.x-player.x,dy=o.y-player.y;
+
   if(Math.abs(dx)<o.size*.72+9&&Math.abs(dy)<o.size*.72+12){
-   endGame();return;
+
+   /* Shield blocks one collision */
+   if(activePower==='shield'&&time<powerUntil){
+    obstacles.splice(i,1);
+    activePower=null;
+    powerUntil=0;
+    updatePowerHud(time);
+    tone(1100,.16,'triangle',.05);
+    continue;
+   }
+
+   endGame();
+   return;
   }
  }
+
  obstacles=obstacles.filter(o=>o.y<H+40);
+
+ /* Update coins and power-up objects */
+ for(let i=collectibles.length-1;i>=0;i--){
+  let item=collectibles[i];
+
+  item.y+=2.5*dt*.06;
+
+  /* Magnet attracts coins towards the plane */
+  if(item.type==='coin'&&activePower==='magnet'&&time<powerUntil){
+   let dx=player.x-item.x;
+   let dy=player.y-item.y;
+   let distance=Math.sqrt(dx*dx+dy*dy);
+
+   if(distance<180&&distance>1){
+    item.x+=(dx/distance)*dt*.28;
+    item.y+=(dy/distance)*dt*.28;
+   }
+  }
+
+  let dx=item.x-player.x;
+  let dy=item.y-player.y;
+  let distance=Math.sqrt(dx*dx+dy*dy);
+
+  if(distance<item.size+17){
+   collectItem(item,time);
+   collectibles.splice(i,1);
+   continue;
+  }
+ }
+
+ collectibles=collectibles.filter(item=>item.y<H+35);
+
+ /* Update power-up countdown */
+ updatePowerHud(time);
 }
+
 function drawGame(t){
  drawBackground(ctx,W,H,t);
- for(let o of obstacles){
-  ctx.save();ctx.shadowColor=o.color;ctx.shadowBlur=18;
-  ctx.fillStyle=o.color;
-  ctx.beginPath();ctx.roundRect(o.x-o.size/2,o.y-o.size/2,o.size,o.size,5);
-  ctx.fill();ctx.restore();
+
+ /* Draw collectibles */
+ for(let item of collectibles){
+  ctx.save();
+
+  if(item.type==='coin'){
+   ctx.shadowColor='#ffd45a';
+   ctx.shadowBlur=18;
+   ctx.fillStyle='#ffd45a';
+   ctx.beginPath();
+   ctx.arc(item.x,item.y,11,0,Math.PI*2);
+   ctx.fill();
+
+   ctx.fillStyle='#8c5600';
+   ctx.font='bold 13px Arial';
+   ctx.textAlign='center';
+   ctx.textBaseline='middle';
+   ctx.fillText('₹',item.x,item.y+1);
+  }else{
+   let color=item.type==='shield'?'#55dfff':
+    item.type==='magnet'?'#ff4fbd':'#a855f7';
+
+   let icon=item.type==='shield'?'🛡️':
+    item.type==='magnet'?'🧲':'⏳';
+
+   ctx.shadowColor=color;
+   ctx.shadowBlur=18;
+   ctx.fillStyle='#111a2b';
+   ctx.strokeStyle=color;
+   ctx.lineWidth=2;
+
+   ctx.beginPath();
+   ctx.arc(item.x,item.y,16,0,Math.PI*2);
+   ctx.fill();
+   ctx.stroke();
+
+   ctx.shadowBlur=0;
+   ctx.font='17px Arial';
+   ctx.textAlign='center';
+   ctx.textBaseline='middle';
+   ctx.fillText(icon,item.x,item.y+1);
+  }
+
+  ctx.restore();
  }
+
+ /* Draw obstacles */
+ for(let o of obstacles){
+  ctx.save();
+  ctx.shadowColor=o.color;
+  ctx.shadowBlur=18;
+  ctx.fillStyle=o.color;
+  ctx.beginPath();
+  ctx.roundRect(o.x-o.size/2,o.y-o.size/2,o.size,o.size,5);
+  ctx.fill();
+  ctx.restore();
+ }
+
+ /* Shield glow around plane */
+ if(activePower==='shield'){
+  ctx.save();
+  ctx.strokeStyle='#55dfff';
+  ctx.lineWidth=2;
+  ctx.shadowColor='#55dfff';
+  ctx.shadowBlur=20;
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,31,0,Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+ }
+
  drawPlane(ctx,player.x,player.y,skinData[selectedSkin].color,1);
 }
+
 function endGame(){
- playing=false;gameOver=true;stopMusic();
- let final=Math.floor(score),record=final>best;
- if(record){best=final;localStorage.setItem('nd_best',best)}
+ playing=false;
+ gameOver=true;
+ stopMusic();
+
+ activePower=null;
+ updatePowerHud(0);
+
+ let final=Math.floor(score);
+ let record=final>best;
+
+ if(record){
+  best=final;
+  localStorage.setItem('nd_best',best);
+ }
+
  let earned=Math.max(1,Math.floor(final/10));
- coins+=earned;localStorage.setItem('nd_coins',coins);
+ coins+=earned;
+ localStorage.setItem('nd_coins',coins);
+
  $('finalScore').textContent=final;
  $('newBest').textContent=record?'🏆 NEW PERSONAL BEST!':'🪙 +'+earned+' coins';
  $('overOverlay').classList.add('show');
- tone(180,.25,'triangle');updateHome();
+
+ tone(180,.25,'triangle');
+ updateHome();
 }
+
 function pauseGame(){
  if(!playing||paused)return;
- paused=true;stopMusic();
+ paused=true;
+ stopMusic();
  $('pauseOverlay').classList.add('show');
 }
+
 function resumeGame(){
  if(!playing)return;
- paused=false;lastTime=0;
+ paused=false;
+ lastTime=0;
  $('pauseOverlay').classList.remove('show');
- startMusic();requestAnimationFrame(loop);
+ startMusic();
+ requestAnimationFrame(loop);
 }
+
 function goHome(){
- playing=false;paused=false;stopMusic();
+ playing=false;
+ paused=false;
+ stopMusic();
+
+ activePower=null;
+ updatePowerHud(0);
+
  $('pauseOverlay').classList.remove('show');
  $('overOverlay').classList.remove('show');
  showScreen('home');
@@ -453,18 +712,29 @@ function goHome(){
 function movePlayer(e){
  if(activePointer===null||e.pointerId!==activePointer||!playing||paused)return;
  e.preventDefault();
+
  const r=canvas.getBoundingClientRect();
  player.targetX=e.clientX-r.left;
  player.targetX=Math.max(18,Math.min(W-18,player.targetX));
 }
+
 canvas.addEventListener('pointerdown',e=>{
  if(!playing||paused)return;
- e.preventDefault();activePointer=e.pointerId;
+ e.preventDefault();
+
+ activePointer=e.pointerId;
+
  try{canvas.setPointerCapture(e.pointerId)}catch(err){}
- movePlayer(e);tone(480,.035,'sine',.018);
+
+ movePlayer(e);
+ tone(480,.035,'sine',.018);
 });
+
 canvas.addEventListener('pointermove',movePlayer);
-function releasePointer(e){if(activePointer===e.pointerId)activePointer=null}
+
+function releasePointer(e){
+ if(activePointer===e.pointerId)activePointer=null;
+}
 canvas.addEventListener('pointerup',releasePointer);
 canvas.addEventListener('pointercancel',releasePointer);
 canvas.addEventListener('lostpointercapture',releasePointer);
@@ -472,31 +742,52 @@ canvas.addEventListener('lostpointercapture',releasePointer);
 function renderSkins(){
  $('skinCoins').textContent=coins;
  $('skinList').innerHTML='';
+
  skinData.forEach((s,i)=>{
-  const has=owned.includes(i),selected=i===selectedSkin;
-  const el=document.createElement('div');el.className='skin';
+  const has=owned.includes(i);
+  const selected=i===selectedSkin;
+
+  const el=document.createElement('div');
+  el.className='skin';
+
   el.innerHTML=`<div class="plane" style="color:${s.color}">${s.emoji}</div>
    <b>${s.name}</b><br><small>${selected?'EQUIPPED':has?'UNLOCKED':'🪙 '+s.price}</small>
    <br><button>${selected?'SELECTED':has?'EQUIP':'UNLOCK'}</button>`;
+
   el.querySelector('button').onclick=()=>{
    if(has){
-    selectedSkin=i;localStorage.setItem('nd_skin',i);tone(650,.06);
+    selectedSkin=i;
+    localStorage.setItem('nd_skin',i);
+    tone(650,.06);
    }else if(coins>=s.price){
-    coins-=s.price;owned.push(i);
+    coins-=s.price;
+    owned.push(i);
+
     localStorage.setItem('nd_coins',coins);
     localStorage.setItem('nd_owned',JSON.stringify(owned));
-    selectedSkin=i;localStorage.setItem('nd_skin',i);tone(750,.1);
-   }else{tone(150,.1);alert('Not enough coins yet!')}
-   renderSkins();updateHome();
+
+    selectedSkin=i;
+    localStorage.setItem('nd_skin',i);
+    tone(750,.1);
+   }else{
+    tone(150,.1);
+    alert('Not enough coins yet!');
+   }
+
+   renderSkins();
+   updateHome();
   };
+
   $('skinList').appendChild(el);
  });
 }
 
 $('sfxToggle').addEventListener('change',()=>tone(500,.05));
 $('musicToggle').checked=musicOn;
+
 updateHome();
-resizeCanvas();resizePreview();
+resizeCanvas();
+resizePreview();
 requestAnimationFrame(previewLoop);
 
 /* PWA SERVICE WORKER REGISTRATION */
