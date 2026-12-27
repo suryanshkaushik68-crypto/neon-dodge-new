@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -132,7 +133,6 @@ input[type=color]{width:45px;height:35px;background:none;border:0}
    <div class="hudbox">BEST: <b id="bestGame">0</b></div>
   </div>
 
-  <!-- This appears only while a power-up is active -->
   <div class="powerhud" id="powerStatus"></div>
 
   <div class="overlay" id="pauseOverlay">
@@ -226,7 +226,6 @@ let lastSpawn=0,lastCollectible=0,lastTime=0,frame=0;
 let audio=null,musicTimer=null,musicOn=true;
 let activePointer=null;
 
-/* Active power-up data */
 let activePower=null;
 let powerUntil=0;
 
@@ -247,6 +246,7 @@ function showScreen(id){
  if(id==='home')updateHome();
  if(id==='skins')renderSkins();
 }
+
 function updateHome(){
  $('bestHome').textContent=best;
  $('coinsHome').textContent=coins;
@@ -269,7 +269,10 @@ function setTheme(a,b,c){
  document.documentElement.style.setProperty('--accent',c);
  tone(500,.05);
 }
-function changeColor(v,c){document.documentElement.style.setProperty(v,c)}
+
+function changeColor(v,c){
+ document.documentElement.style.setProperty(v,c);
+}
 
 function tone(freq=500,duration=.07,type='sine',volume=.035){
  if(!$('sfxToggle').checked)return;
@@ -277,11 +280,14 @@ function tone(freq=500,duration=.07,type='sine',volume=.035){
   audio=audio||new(window.AudioContext||window.webkitAudioContext)();
   if(audio.state==='suspended')audio.resume();
   const osc=audio.createOscillator(),gain=audio.createGain();
-  osc.type=type;osc.frequency.value=freq;
+  osc.type=type;
+  osc.frequency.value=freq;
   gain.gain.setValueAtTime(volume,audio.currentTime);
   gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
-  osc.connect(gain);gain.connect(audio.destination);
-  osc.start();osc.stop(audio.currentTime+duration);
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime+duration);
  }catch(e){}
 }
 
@@ -295,24 +301,33 @@ function startMusic(){
    if(!musicOn||!playing||paused)return;
    try{
     let osc=audio.createOscillator(),gain=audio.createGain();
-    osc.type='sine';osc.frequency.value=notes[i++%notes.length];
+    osc.type='sine';
+    osc.frequency.value=notes[i++%notes.length];
     gain.gain.setValueAtTime(.0001,audio.currentTime);
     gain.gain.linearRampToValueAtTime(.025,audio.currentTime+.2);
     gain.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+1.1);
-    osc.connect(gain);gain.connect(audio.destination);
-    osc.start();osc.stop(audio.currentTime+1.15);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime+1.15);
    }catch(e){}
   },650);
  }catch(e){}
 }
+
 function stopMusic(){
- if(musicTimer){clearInterval(musicTimer);musicTimer=null}
+ if(musicTimer){
+  clearInterval(musicTimer);
+  musicTimer=null;
+ }
 }
+
 function toggleMusic(force){
  musicOn=typeof force==='boolean'?force:!musicOn;
  $('musicToggle').checked=musicOn;
  $('musicLabel').textContent=musicOn?'ON':'OFF';
- if(musicOn&&playing&&!paused)startMusic();else stopMusic();
+ if(musicOn&&playing&&!paused)startMusic();
+ else stopMusic();
  tone(500,.05);
 }
 
@@ -321,42 +336,85 @@ function resizeCanvas(){
  canvas.width=Math.round(r.width*dpr);
  canvas.height=Math.round(r.height*dpr);
  ctx.setTransform(dpr,0,0,dpr,0,0);
- W=r.width;H=r.height;
+ W=r.width;
+ H=r.height;
  player.y=H*.80;
- if(!player.x){player.x=W/2;player.targetX=player.x}
+ if(!player.x){
+  player.x=W/2;
+  player.targetX=player.x;
+ }
  player.x=Math.max(18,Math.min(W-18,player.x));
 }
+
 function resizePreview(){
  const r=preview.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
- preview.width=r.width*dpr;preview.height=r.height*dpr;
+ preview.width=r.width*dpr;
+ preview.height=r.height*dpr;
  pctx.setTransform(dpr,0,0,dpr,0,0);
 }
-window.addEventListener('resize',()=>{resizeCanvas();resizePreview()});
+
+window.addEventListener('resize',()=>{
+ resizeCanvas();
+ resizePreview();
+});
 
 function drawPlane(c,x,y,color,scale=1){
- c.save();c.translate(x,y);c.scale(scale,scale);
- c.shadowBlur=18;c.shadowColor=color;c.fillStyle=color;
+ c.save();
+ c.translate(x,y);
+ c.scale(scale,scale);
+ c.shadowBlur=18;
+ c.shadowColor=color;
+ c.fillStyle=color;
  c.beginPath();
- c.moveTo(0,-19);c.lineTo(7,-3);c.lineTo(19,8);
- c.lineTo(18,13);c.lineTo(5,9);c.lineTo(4,17);
- c.lineTo(10,21);c.lineTo(10,24);c.lineTo(0,21);
- c.lineTo(-10,24);c.lineTo(-10,21);c.lineTo(-4,17);
- c.lineTo(-5,9);c.lineTo(-18,13);c.lineTo(-19,8);
- c.lineTo(-7,-3);c.closePath();c.fill();
- c.fillStyle='#fff';c.globalAlpha=.8;
- c.beginPath();c.ellipse(0,-5,2.3,6,0,0,Math.PI*2);c.fill();
+ c.moveTo(0,-19);
+ c.lineTo(7,-3);
+ c.lineTo(19,8);
+ c.lineTo(18,13);
+ c.lineTo(5,9);
+ c.lineTo(4,17);
+ c.lineTo(10,21);
+ c.lineTo(10,24);
+ c.lineTo(0,21);
+ c.lineTo(-10,24);
+ c.lineTo(-10,21);
+ c.lineTo(-4,17);
+ c.lineTo(-5,9);
+ c.lineTo(-18,13);
+ c.lineTo(-19,8);
+ c.lineTo(-7,-3);
+ c.closePath();
+ c.fill();
+ c.fillStyle='#fff';
+ c.globalAlpha=.8;
+ c.beginPath();
+ c.ellipse(0,-5,2.3,6,0,0,Math.PI*2);
+ c.fill();
  c.restore();
 }
+
 function drawBackground(c,w,h,t){
  c.clearRect(0,0,w,h);
- c.strokeStyle='#ffffff0a';c.lineWidth=1;
- for(let x=0;x<w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}
- for(let y=0;y<h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
+ c.strokeStyle='#ffffff0a';
+ c.lineWidth=1;
+ for(let x=0;x<w;x+=32){
+  c.beginPath();
+  c.moveTo(x,0);
+  c.lineTo(x,h);
+  c.stroke();
+ }
+ for(let y=0;y<h;y+=32){
+  c.beginPath();
+  c.moveTo(0,y);
+  c.lineTo(w,y);
+  c.stroke();
+ }
  for(let i=0;i<25;i++){
   let x=(i*73)%w,y=(i*47+t*.018)%h;
-  c.fillStyle='#ffffff55';c.fillRect(x,y,1.5,1.5);
+  c.fillStyle='#ffffff55';
+  c.fillRect(x,y,1.5,1.5);
  }
 }
+
 function previewLoop(t){
  const r=preview.getBoundingClientRect(),w=r.width,h=r.height;
  if(w&&h){
@@ -367,14 +425,15 @@ function previewLoop(t){
    let ox=(i*91+Math.sin(t*.001+i)*20)%w;
    let oy=(t*.035+i*53)%(h+25)-15;
    pctx.fillStyle=obstacleColors[i%obstacleColors.length];
-   pctx.shadowColor=pctx.fillStyle;pctx.shadowBlur=10;
-   pctx.fillRect(ox,oy,15,15);pctx.shadowBlur=0;
+   pctx.shadowColor=pctx.fillStyle;
+   pctx.shadowBlur=10;
+   pctx.fillRect(ox,oy,15,15);
+   pctx.shadowBlur=0;
   }
  }
  requestAnimationFrame(previewLoop);
 }
 
-/* Power-up HUD: hidden when no power is active */
 function updatePowerHud(time){
  const hud=$('powerStatus');
 
@@ -397,7 +456,6 @@ function activatePower(type,time){
  tone(850,.12,'sine',.045);
 }
 
-/* Random coins and power-ups */
 function spawnCollectible(){
  const isCoin=Math.random()<.72;
  const type=isCoin?'coin':['shield','magnet','slow'][Math.floor(Math.random()*3)];
@@ -445,7 +503,9 @@ function startGame(){
  player.targetX=W/2;
  player.y=H*.80;
 
- playing=true;paused=false;gameOver=false;
+ playing=true;
+ paused=false;
+ gameOver=false;
  $('score').textContent='0';
  $('bestGame').textContent=best;
 
@@ -496,22 +556,19 @@ function updateGame(dt,time){
  score+=dt*.012;
  $('score').textContent=Math.floor(score);
 
- /* Spawn obstacles */
  if(time-lastSpawn>level.rate){
   spawnObstacle();
   lastSpawn=time;
  }
 
- /* Spawn random collectibles */
  if(time>=lastCollectible){
   spawnCollectible();
   lastCollectible=time+1800+Math.random()*1500;
  }
 
- /* Slow motion power-up */
- const slowFactor=activePower==='slow'&&time<powerUntil?.55:1;
+ /* Correct slow-motion power-up calculation */
+ const slowFactor=(activePower==='slow' && time<powerUntil)?0.55:1;
 
- /* Update obstacles and check collisions */
  for(let i=obstacles.length-1;i>=0;i--){
   let o=obstacles[i];
 
@@ -524,7 +581,6 @@ function updateGame(dt,time){
 
   if(Math.abs(dx)<o.size*.72+9&&Math.abs(dy)<o.size*.72+12){
 
-   /* Shield blocks one collision */
    if(activePower==='shield'&&time<powerUntil){
     obstacles.splice(i,1);
     activePower=null;
@@ -541,13 +597,11 @@ function updateGame(dt,time){
 
  obstacles=obstacles.filter(o=>o.y<H+40);
 
- /* Update coins and power-up objects */
  for(let i=collectibles.length-1;i>=0;i--){
   let item=collectibles[i];
 
   item.y+=2.5*dt*.06;
 
-  /* Magnet attracts coins towards the plane */
   if(item.type==='coin'&&activePower==='magnet'&&time<powerUntil){
    let dx=player.x-item.x;
    let dy=player.y-item.y;
@@ -572,14 +626,12 @@ function updateGame(dt,time){
 
  collectibles=collectibles.filter(item=>item.y<H+35);
 
- /* Update power-up countdown */
  updatePowerHud(time);
 }
 
 function drawGame(t){
  drawBackground(ctx,W,H,t);
 
- /* Draw collectibles */
  for(let item of collectibles){
   ctx.save();
 
@@ -624,7 +676,6 @@ function drawGame(t){
   ctx.restore();
  }
 
- /* Draw obstacles */
  for(let o of obstacles){
   ctx.save();
   ctx.shadowColor=o.color;
@@ -636,7 +687,6 @@ function drawGame(t){
   ctx.restore();
  }
 
- /* Shield glow around plane */
  if(activePower==='shield'){
   ctx.save();
   ctx.strokeStyle='#55dfff';
@@ -652,6 +702,7 @@ function drawGame(t){
  drawPlane(ctx,player.x,player.y,skinData[selectedSkin].color,1);
 }
 
+/* No score-based coins are awarded here */
 function endGame(){
  playing=false;
  gameOver=true;
@@ -668,12 +719,8 @@ function endGame(){
   localStorage.setItem('nd_best',best);
  }
 
- let earned=Math.max(1,Math.floor(final/10));
- coins+=earned;
- localStorage.setItem('nd_coins',coins);
-
  $('finalScore').textContent=final;
- $('newBest').textContent=record?'🏆 NEW PERSONAL BEST!':'🪙 +'+earned+' coins';
+ $('newBest').textContent=record?'🏆 NEW PERSONAL BEST!':'🪙 Collect coins during the game to earn coins!';
  $('overOverlay').classList.add('show');
 
  tone(180,.25,'triangle');
@@ -735,6 +782,7 @@ canvas.addEventListener('pointermove',movePlayer);
 function releasePointer(e){
  if(activePointer===e.pointerId)activePointer=null;
 }
+
 canvas.addEventListener('pointerup',releasePointer);
 canvas.addEventListener('pointercancel',releasePointer);
 canvas.addEventListener('lostpointercapture',releasePointer);
@@ -790,7 +838,6 @@ resizeCanvas();
 resizePreview();
 requestAnimationFrame(previewLoop);
 
-/* PWA SERVICE WORKER REGISTRATION */
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>{
   navigator.serviceWorker.register('./sw.js')
