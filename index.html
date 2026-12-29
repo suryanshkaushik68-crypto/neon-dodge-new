@@ -36,12 +36,16 @@ h1{font-size:34px;margin:4px 0 8px}
 .stat{background:#ffffff08;border-radius:14px;padding:13px}
 .stat small{color:var(--muted);font-size:10px}
 .stat strong{display:block;font-size:22px;margin-top:5px}
-.gamehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.gamearena{width:100%;height:min(67vh,570px);min-height:390px;position:relative;overflow:hidden;border-radius:20px;background:radial-gradient(ellipse at 50% 90%,#1b2940,#090e1a 75%);border:1px solid #ffffff20;touch-action:none}
+.gamehead{display:flex;justify-content:flex-end;align-items:center;margin-bottom:10px}
+.gamearena{width:100%;height:min(67vh,570px);min-height:390px;position:relative;overflow:hidden;border-radius:20px;background:radial-gradient(ellipse at 50% 90%,#1b2940,#090e1a 75%);border:1px solid #ffffff20}
 #game{width:100%;height:100%;display:block;touch-action:none}
-.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
-.hudbox{background:#080d19c9;border:1px solid #ffffff20;padding:8px 12px;border-radius:12px;font-size:12px}
-.powerhud{position:absolute;top:54px;left:50%;transform:translateX(-50%);display:none;align-items:center;justify-content:center;min-width:55px;padding:9px 13px;border-radius:13px;background:#080d19e8;border:1px solid #b7ff3580;box-shadow:0 0 16px #b7ff3535;font-size:17px;font-weight:900;pointer-events:none}
+.hud{position:absolute;top:12px;left:9px;right:9px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;pointer-events:none}
+.hudbox{background:#080d19e8;border:1px solid #ffffff20;padding:9px 3px;border-radius:11px;text-align:center;min-width:0}
+.hudbox small{display:block;color:#aeb8cc;font-size:9px;font-weight:bold;letter-spacing:.3px;margin-bottom:5px}
+.hudbox b{font-size:17px;color:white}
+.hudbox.live b{color:var(--primary)}
+.hudbox.coins b{color:#ffd45a}
+.powerhud{position:absolute;top:65px;left:50%;transform:translateX(-50%);display:none;align-items:center;justify-content:center;min-width:55px;padding:9px 13px;border-radius:13px;background:#080d19e8;border:1px solid #b7ff3580;box-shadow:0 0 16px #b7ff3535;font-size:17px;font-weight:900;pointer-events:none}
 .powerhud.show{display:flex}
 .overlay{display:none;position:absolute;inset:0;background:#070a13d9;align-items:center;justify-content:center;text-align:center;padding:22px}
 .overlay.show{display:flex}
@@ -101,14 +105,23 @@ input[type=color]{width:45px;height:35px;background:none;border:0}
 
 <section id="gameScreen" class="screen">
  <div class="gamehead">
-  <strong>NEON DODGE</strong>
   <button class="iconbtn" onclick="pauseGame()">Ⅱ PAUSE</button>
  </div>
  <div class="gamearena">
   <canvas id="game"></canvas>
   <div class="hud">
-   <div class="hudbox">SCORE: <b id="score">0</b></div>
-   <div class="hudbox">BEST: <b id="bestGame">0</b></div>
+   <div class="hudbox">
+    <small>BEST SCORE</small>
+    <b id="bestGame">0</b>
+   </div>
+   <div class="hudbox live">
+    <small>LIVE SCORE</small>
+    <b id="score">0</b>
+   </div>
+   <div class="hudbox coins">
+    <small>TOTAL COINS</small>
+    <b id="coinsGame">0</b>
+   </div>
   </div>
   <div class="powerhud" id="powerStatus"></div>
   <div class="overlay" id="pauseOverlay">
@@ -178,10 +191,20 @@ const levels=[
  {name:'Insane',speed:7,rate:750,move:1.5}
 ];
 
-/* Coin spawn frequency multiplier for each difficulty */
 const coinFrequency=[1,1.5,2,2.5,3];
 const baseCoinInterval=3500;
 const powerSpawnInterval=9000;
+
+/* Separate best score storage for every difficulty */
+let bestScores=levels.map((level,i)=>{
+ const saved=localStorage.getItem('nd_best_'+i);
+ if(saved!==null)return Number(saved);
+ if(i===0)return Number(localStorage.getItem('nd_best')||0);
+ return 0;
+});
+
+let selectedLevel=0;
+let best=bestScores[selectedLevel];
 
 const skinData=[
  {name:'Neon Lime',emoji:'✈️',color:'#b7ff35',price:0},
@@ -192,8 +215,8 @@ const skinData=[
  {name:'Cyber Wing',emoji:'➤',color:'#ffffff',price:160}
 ];
 
-let selectedLevel=0,playing=false,paused=false,gameOver=false;
-let score=0,best=Number(localStorage.getItem('nd_best')||0);
+let playing=false,paused=false,gameOver=false;
+let score=0;
 let coins=Number(localStorage.getItem('nd_coins')||0);
 let owned=JSON.parse(localStorage.getItem('nd_owned')||'[0]');
 let selectedSkin=Number(localStorage.getItem('nd_skin')||0);
@@ -215,6 +238,12 @@ const powerInfo={
  slow:{icon:'⏳',duration:7000}
 };
 
+function updateBestForLevel(){
+ best=bestScores[selectedLevel];
+ $('bestHome').textContent=best;
+ $('bestGame').textContent=best;
+}
+
 function showScreen(id){
  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
  $(id).classList.add('active');
@@ -223,9 +252,9 @@ function showScreen(id){
 }
 
 function updateHome(){
- $('bestHome').textContent=best;
+ updateBestForLevel();
  $('coinsHome').textContent=coins;
- $('bestGame').textContent=best;
+ $('coinsGame').textContent=coins;
  $('musicLabel').textContent=musicOn?'ON':'OFF';
 }
 
@@ -234,6 +263,7 @@ document.querySelectorAll('.level').forEach(btn=>{
   selectedLevel=Number(btn.dataset.level);
   document.querySelectorAll('.level').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
+  updateBestForLevel();
   tone(420,.04);
  });
 });
@@ -366,7 +396,6 @@ function activatePower(type,time){
  updatePowerHud(time);tone(850,.12,'sine',.045);
 }
 
-/* Coins and power-ups now spawn independently */
 function spawnCoin(){
  collectibles.push({
   x:25+Math.random()*(W-50),y:-25,size:11,
@@ -387,7 +416,8 @@ function collectItem(item,time){
  if(item.type==='coin'){
   coins++;
   localStorage.setItem('nd_coins',coins);
-  updateHome();
+  $('coinsHome').textContent=coins;
+  $('coinsGame').textContent=coins;
   tone(950,.07,'sine',.04);
  }else{
   activatePower(item.type,time);
@@ -407,7 +437,9 @@ function startGame(){
  activePower=null;powerUntil=0;updatePowerHud(0);
  player.x=W/2;player.targetX=W/2;player.y=H*.80;
  playing=true;paused=false;gameOver=false;
- $('score').textContent='0';$('bestGame').textContent=best;
+ $('score').textContent='0';
+ $('bestGame').textContent=bestScores[selectedLevel];
+ $('coinsGame').textContent=coins;
  tone(650,.08);startMusic();requestAnimationFrame(loop);
 }
 
@@ -441,18 +473,26 @@ function updateGame(dt,time){
  player.y=H*.80;
  player.x+=(player.targetX-player.x)*Math.min(1,dt*.018);
  player.x=Math.max(18,Math.min(W-18,player.x));
- score+=dt*.012;$('score').textContent=Math.floor(score);
 
- if(time-lastSpawn>level.rate){spawnObstacle();lastSpawn=time}
+ const liveScore=Math.floor(score);
+ score+=dt*.012;
+ $('score').textContent=Math.floor(score);
 
- /* Higher difficulty = more frequent coins */
+ /* Speed increases gradually as score increases.
+    Every 100 points adds 12%, capped at 2.5x. */
+ const speedMultiplier=Math.min(2.5,1+Math.floor(score/100)*.12);
+
+ if(time-lastSpawn>level.rate){
+  spawnObstacle();
+  lastSpawn=time;
+ }
+
  const coinInterval=baseCoinInterval/coinFrequency[selectedLevel];
  if(time>=lastCoinSpawn){
   spawnCoin();
   lastCoinSpawn=time+coinInterval;
  }
 
- /* Power-up frequency stays the same at every difficulty */
  if(time>=lastPowerSpawn){
   spawnPowerUp();
   lastPowerSpawn=time+powerSpawnInterval;
@@ -462,7 +502,7 @@ function updateGame(dt,time){
 
  for(let i=obstacles.length-1;i>=0;i--){
   let o=obstacles[i];
-  o.y+=o.speed*dt*.06*slowFactor;
+  o.y+=o.speed*speedMultiplier*dt*.06*slowFactor;
   o.x+=o.dx*dt*.06+Math.sin(frame*.002+o.phase)*level.move*dt*.006;
   if(o.x<o.size||o.x>W-o.size)o.dx*=-1;
   let dx=o.x-player.x,dy=o.y-player.y;
@@ -537,12 +577,24 @@ function drawGame(t){
 function endGame(){
  playing=false;gameOver=true;stopMusic();
  activePower=null;updatePowerHud(0);
- let final=Math.floor(score),record=final>best;
- if(record){best=final;localStorage.setItem('nd_best',best)}
+
+ let final=Math.floor(score);
+ let record=final>bestScores[selectedLevel];
+
+ if(record){
+  bestScores[selectedLevel]=final;
+  best=final;
+  localStorage.setItem('nd_best_'+selectedLevel,final);
+  /* Keep old best key updated for compatibility */
+  localStorage.setItem('nd_best',final);
+ }
+
  $('finalScore').textContent=final;
  $('newBest').textContent=record?'🏆 NEW PERSONAL BEST!':'🪙 Collect coins during the game to earn coins!';
  $('overOverlay').classList.add('show');
- tone(180,.25,'triangle');updateHome();
+ $('bestGame').textContent=bestScores[selectedLevel];
+ tone(180,.25,'triangle');
+ updateHome();
 }
 
 function pauseGame(){
@@ -587,7 +639,8 @@ canvas.addEventListener('pointercancel',releasePointer);
 canvas.addEventListener('lostpointercapture',releasePointer);
 
 function renderSkins(){
- $('skinCoins').textContent=coins;$('skinList').innerHTML='';
+ $('skinCoins').textContent=coins;
+ $('skinList').innerHTML='';
  skinData.forEach((s,i)=>{
   const has=owned.includes(i),selected=i===selectedSkin;
   const el=document.createElement('div');el.className='skin';
@@ -613,7 +666,9 @@ function renderSkins(){
 
 $('sfxToggle').addEventListener('change',()=>tone(500,.05));
 $('musicToggle').checked=musicOn;
-updateHome();resizeCanvas();resizePreview();
+updateHome();
+resizeCanvas();
+resizePreview();
 requestAnimationFrame(previewLoop);
 
 if('serviceWorker' in navigator){
