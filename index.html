@@ -110,18 +110,9 @@ input[type=color]{width:45px;height:35px;background:none;border:0}
  <div class="gamearena">
   <canvas id="game"></canvas>
   <div class="hud">
-   <div class="hudbox">
-    <small>BEST SCORE</small>
-    <b id="bestGame">0</b>
-   </div>
-   <div class="hudbox live">
-    <small>LIVE SCORE</small>
-    <b id="score">0</b>
-   </div>
-   <div class="hudbox coins">
-    <small>TOTAL COINS</small>
-    <b id="coinsGame">0</b>
-   </div>
+   <div class="hudbox"><small>BEST SCORE</small><b id="bestGame">0</b></div>
+   <div class="hudbox live"><small>LIVE SCORE</small><b id="score">0</b></div>
+   <div class="hudbox coins"><small>TOTAL COINS</small><b id="coinsGame">0</b></div>
   </div>
   <div class="powerhud" id="powerStatus"></div>
   <div class="overlay" id="pauseOverlay">
@@ -474,13 +465,20 @@ function updateGame(dt,time){
  player.x+=(player.targetX-player.x)*Math.min(1,dt*.018);
  player.x=Math.max(18,Math.min(W-18,player.x));
 
- const liveScore=Math.floor(score);
  score+=dt*.012;
  $('score').textContent=Math.floor(score);
 
- /* Speed increases gradually as score increases.
-    Every 100 points adds 12%, capped at 2.5x. */
- const speedMultiplier=Math.min(2.5,1+Math.floor(score/100)*.12);
+ /* Speed increases by 5% at each milestone.
+    After 1150, every additional 400 points adds another 5%.
+    Each difficulty keeps its original starting speed. */
+ const milestones=[250,400,600,850,1150];
+ let speedLevel=milestones.filter(point=>score>=point).length;
+
+ if(score>=1150){
+  speedLevel+=Math.floor((score-1150)/400);
+ }
+
+ const speedMultiplier=Math.pow(1.05,speedLevel);
 
  if(time-lastSpawn>level.rate){
   spawnObstacle();
@@ -585,7 +583,6 @@ function endGame(){
   bestScores[selectedLevel]=final;
   best=final;
   localStorage.setItem('nd_best_'+selectedLevel,final);
-  /* Keep old best key updated for compatibility */
   localStorage.setItem('nd_best',final);
  }
 
